@@ -66,6 +66,43 @@ export default function Home() {
     applyDocumentLocale(language);
   }, [language, ready]);
 
+  useEffect(() => {
+    if (typeof document === "undefined" || !apps.length) return;
+    const seen = new Set<string>();
+    apps.forEach((app) => {
+      const targetOrigin = app.origin?.replace(/\/$/, "");
+      if (!targetOrigin || targetOrigin === origin || seen.has(targetOrigin)) return;
+      seen.add(targetOrigin);
+      if (!document.head.querySelector(`link[rel="dns-prefetch"][href="${targetOrigin}"]`)) {
+        const dns = document.createElement("link");
+        dns.rel = "dns-prefetch";
+        dns.href = targetOrigin;
+        document.head.appendChild(dns);
+      }
+      if (!document.head.querySelector(`link[rel="preconnect"][href="${targetOrigin}"]`)) {
+        const pre = document.createElement("link");
+        pre.rel = "preconnect";
+        pre.href = targetOrigin;
+        pre.crossOrigin = "anonymous";
+        document.head.appendChild(pre);
+      }
+    });
+  }, [apps, origin]);
+
+  function warmTarget(href: string) {
+    if (typeof window === "undefined" || !href || href.startsWith("/")) return;
+    try {
+      const targetOrigin = new URL(href).origin;
+      if (targetOrigin === window.location.origin) return;
+      const key = `bhd_warm:${targetOrigin}`;
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+      void fetch(href, { mode: "no-cors", cache: "no-store", keepalive: true }).catch(() => {});
+    } catch {
+      /* ignore invalid URL */
+    }
+  }
+
   function switchLanguage(next: UiLocale) {
     setLanguage(next);
   }
@@ -120,6 +157,8 @@ export default function Home() {
               <TileTag
                 key={app.id}
                 href={href}
+                onMouseEnter={() => warmTarget(href)}
+                onFocus={() => warmTarget(href)}
                 className={`gateway-tile${isPortal ? " gateway-tile-portal" : ""}`}
                 style={{ "--tile-accent": app.accent, "--tile-soft": app.soft, "--tile-delay": `${index * 45}ms` } as React.CSSProperties}
               >

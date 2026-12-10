@@ -44,30 +44,51 @@ function rowToApp(row: typeof appCatalog.$inferSelect): BhdApp {
   };
 }
 
+const UNRESOLVED_ORIGIN_FIX: Record<string, { from: string; to: string }> = {
+  work: { from: "https://work.bhd-om.com", to: "https://business-management-sigma.vercel.app" },
+  cars: { from: "https://cars.bhd-om.com", to: "https://bhd-cars.vercel.app" },
+  ain: { from: "https://ain.bhd-om.com", to: "https://ain-oman-web.vercel.app" },
+  boilerplate: { from: "https://boilerplate.bhd-om.com", to: "https://nextjs-boilerplate-one-inky-2ze1912p3b.vercel.app" },
+};
+
 async function seedIfNeeded() {
   const db = getDb();
-  const existing = await db.select({ id: appCatalog.id }).from(appCatalog);
+  const existing = await db.select({ id: appCatalog.id, origin: appCatalog.origin, workspacePath: appCatalog.workspacePath }).from(appCatalog);
   const have = new Set(existing.map((row) => row.id));
   const missing = BHD_APPS.filter((app) => !have.has(app.id));
-  if (!missing.length) return;
-  await db.insert(appCatalog).values(
-    missing.map((app) => ({
-      id: app.id,
-      clientId: app.clientId,
-      nameAr: app.nameAr,
-      nameEn: app.nameEn,
-      origin: app.origin,
-      workspacePath: app.workspacePath,
-      homePath: app.homePath,
-      startUrl: app.startUrl,
-      mode: app.mode,
-      enabled: app.enabled,
-      mark: app.mark,
-      accent: app.accent,
-      soft: app.soft,
-      sortOrder: Math.max(0, BHD_APPS.findIndex((item) => item.id === app.id)),
-    })),
-  );
+  if (missing.length) {
+    await db.insert(appCatalog).values(
+      missing.map((app) => ({
+        id: app.id,
+        clientId: app.clientId,
+        nameAr: app.nameAr,
+        nameEn: app.nameEn,
+        origin: app.origin,
+        workspacePath: app.workspacePath,
+        homePath: app.homePath,
+        startUrl: app.startUrl,
+        mode: app.mode,
+        enabled: app.enabled,
+        mark: app.mark,
+        accent: app.accent,
+        soft: app.soft,
+        sortOrder: Math.max(0, BHD_APPS.findIndex((item) => item.id === app.id)),
+      })),
+    );
+  }
+  for (const row of existing) {
+    const fix = UNRESOLVED_ORIGIN_FIX[row.id];
+    if (fix && row.origin === fix.from) {
+      await db
+        .update(appCatalog)
+        .set({
+          origin: fix.to,
+          startUrl: ssoStart(fix.to, row.workspacePath || "/"),
+          updatedAt: new Date(),
+        })
+        .where(eq(appCatalog.id, row.id));
+    }
+  }
 }
 
 export async function listLiveApps(): Promise<BhdApp[]> {
