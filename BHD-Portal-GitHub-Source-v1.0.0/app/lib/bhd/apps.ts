@@ -274,6 +274,21 @@ export const BHD_APPS: BhdApp[] = [
     accent: "#4a5568",
     soft: "#edf0f3",
   },
+  {
+    id: "sakinah",
+    clientId: null,
+    nameAr: "سكينة",
+    nameEn: "Sakinah",
+    origin: "https://sakinah-swart.vercel.app",
+    workspacePath: "/",
+    homePath: "/",
+    startUrl: null,
+    mode: "browse",
+    enabled: true,
+    mark: "سـ",
+    accent: "#1b5e50",
+    soft: "#e8f3f0",
+  },
 ];
 
 export function gatewayApps(): BhdApp[] {
@@ -315,10 +330,10 @@ export function workspaceUrlForApp(app: BhdApp, pageOrigin?: string): string {
 
 /** الصفحة الرئيسية العلنية للموقع. */
 export function publicUrlForApp(app: BhdApp, pageOrigin?: string): string {
-  const path = app.homePath || "/";
-  if (app.id === "portal" && samePortalOrigin(pageOrigin)) {
-    return path;
+  if (app.id === "portal") {
+    return samePortalOrigin(pageOrigin) ? app.workspacePath : joinOriginPath(app.origin, app.workspacePath);
   }
+  const path = app.homePath || "/";
   if (app.mode === "identity") {
     return workspaceUrlForApp(app, pageOrigin);
   }
