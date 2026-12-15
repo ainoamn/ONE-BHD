@@ -30,29 +30,57 @@ export async function ensureIdentitySchema(): Promise<void> {
   if (!isDatabaseConfigured()) return;
   if (!schemaReady) {
     schemaReady = (async () => {
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS facebook_id text`);
-      await getSql().unsafe(
+      const sql = getSql();
+      // Fast path: skip ~25 DDL round-trips when the latest markers already exist.
+      const ready = await sql.unsafe(`
+        SELECT
+          (
+            SELECT count(*)::int FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'bhd_users' AND column_name = 'security_hold'
+          ) AS users_ready,
+          (
+            SELECT count(*)::int FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'bhd_email_templates'
+          ) AS templates_ready,
+          (
+            SELECT count(*)::int FROM information_schema.tables
+            WHERE table_schema = 'public' AND table_name = 'bhd_login_events'
+          ) AS events_ready
+      `);
+      const row = ready[0] as
+        | { users_ready?: number | string; templates_ready?: number | string; events_ready?: number | string }
+        | undefined;
+      if (
+        Number(row?.users_ready) > 0 &&
+        Number(row?.templates_ready) > 0 &&
+        Number(row?.events_ready) > 0
+      ) {
+        return;
+      }
+
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS facebook_id text`);
+      await sql.unsafe(
         `CREATE UNIQUE INDEX IF NOT EXISTS bhd_users_facebook_id_key ON bhd_users (facebook_id)`,
       );
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS gender text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS birth_date text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS last_login_ip text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS signup_ip text`);
-      await getSql().unsafe(`ALTER TABLE bhd_contacts ADD COLUMN IF NOT EXISTS hometown text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS name_ar text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS name_en text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS nationality text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS civil_id text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS civil_id_expires text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS passport_number text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS passport_expires text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS account_kind text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS company_name_ar text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS company_name_en text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS cr_number text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS cr_expires text`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS tax_id text`);
-      await getSql().unsafe(`
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS gender text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS birth_date text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS last_login_ip text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS signup_ip text`);
+      await sql.unsafe(`ALTER TABLE bhd_contacts ADD COLUMN IF NOT EXISTS hometown text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS name_ar text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS name_en text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS nationality text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS civil_id text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS civil_id_expires text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS passport_number text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS passport_expires text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS account_kind text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS company_name_ar text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS company_name_en text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS cr_number text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS cr_expires text`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS tax_id text`);
+      await sql.unsafe(`
         CREATE TABLE IF NOT EXISTS bhd_user_files (
           id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
           user_id uuid NOT NULL REFERENCES bhd_users(id) ON DELETE CASCADE,
@@ -63,12 +91,12 @@ export async function ensureIdentitySchema(): Promise<void> {
           created_at timestamptz NOT NULL DEFAULT now()
         )
       `);
-      await getSql().unsafe(
+      await sql.unsafe(
         `CREATE UNIQUE INDEX IF NOT EXISTS bhd_user_files_user_kind ON bhd_user_files (user_id, kind)`,
       );
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS security_hold boolean NOT NULL DEFAULT false`);
-      await getSql().unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS security_hold_at timestamptz`);
-      await getSql().unsafe(`
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS security_hold boolean NOT NULL DEFAULT false`);
+      await sql.unsafe(`ALTER TABLE bhd_users ADD COLUMN IF NOT EXISTS security_hold_at timestamptz`);
+      await sql.unsafe(`
         CREATE TABLE IF NOT EXISTS bhd_login_events (
           id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
           user_id uuid,
@@ -81,9 +109,9 @@ export async function ensureIdentitySchema(): Promise<void> {
           created_at timestamptz NOT NULL DEFAULT now()
         )
       `);
-      await getSql().unsafe(`CREATE INDEX IF NOT EXISTS bhd_login_events_created ON bhd_login_events (created_at DESC)`);
-      await getSql().unsafe(`CREATE INDEX IF NOT EXISTS bhd_login_events_ip ON bhd_login_events (ip, created_at DESC)`);
-      await getSql().unsafe(`
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS bhd_login_events_created ON bhd_login_events (created_at DESC)`);
+      await sql.unsafe(`CREATE INDEX IF NOT EXISTS bhd_login_events_ip ON bhd_login_events (ip, created_at DESC)`);
+      await sql.unsafe(`
         CREATE TABLE IF NOT EXISTS bhd_ip_blocks (
           ip text PRIMARY KEY,
           until timestamptz NOT NULL,
@@ -91,7 +119,7 @@ export async function ensureIdentitySchema(): Promise<void> {
           created_at timestamptz NOT NULL DEFAULT now()
         )
       `);
-      await getSql().unsafe(`
+      await sql.unsafe(`
         CREATE TABLE IF NOT EXISTS bhd_recovery_challenges (
           id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
           user_id uuid NOT NULL REFERENCES bhd_users(id) ON DELETE CASCADE,
@@ -105,7 +133,7 @@ export async function ensureIdentitySchema(): Promise<void> {
           created_at timestamptz NOT NULL DEFAULT now()
         )
       `);
-      await getSql().unsafe(`
+      await sql.unsafe(`
         CREATE TABLE IF NOT EXISTS bhd_oauth_clients (
           client_id text PRIMARY KEY,
           name text NOT NULL,
@@ -121,7 +149,7 @@ export async function ensureIdentitySchema(): Promise<void> {
           updated_at timestamptz NOT NULL DEFAULT now()
         )
       `);
-      await getSql().unsafe(`
+      await sql.unsafe(`
         CREATE TABLE IF NOT EXISTS bhd_app_catalog (
           id text PRIMARY KEY,
           client_id text,
@@ -142,7 +170,7 @@ export async function ensureIdentitySchema(): Promise<void> {
           updated_at timestamptz NOT NULL DEFAULT now()
         )
       `);
-      await getSql().unsafe(`
+      await sql.unsafe(`
         CREATE TABLE IF NOT EXISTS bhd_email_templates (
           kind text PRIMARY KEY,
           subject text NOT NULL,
@@ -174,7 +202,7 @@ export function getDb(): Db {
       max: 3,
       prepare: false,
       connect_timeout: 8,
-      idle_timeout: 20,
+      idle_timeout: 60,
     });
   }
   if (!globalThis.__bhdPortalDb) {

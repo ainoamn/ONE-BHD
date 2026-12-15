@@ -275,6 +275,8 @@ export function LoginForm() {
       .catch(() => {
         if (!cancelled) setExisting(null);
       });
+    // Prime Neon + product origins while the user types credentials.
+    void fetch("/api/cron/warm", { cache: "no-store" }).catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -315,6 +317,7 @@ export function LoginForm() {
     setError("");
     setRecoverUrl("");
     setNotice("");
+    let holdLoadingForRedirect = false;
     try {
       if (mode === "forgot") {
         if (cooldownSec > 0) {
@@ -377,12 +380,16 @@ export function LoginForm() {
         return;
       }
       captureWindowToken(data.token);
+      if (isOauthContinue(nextSafe)) {
+        holdLoadingForRedirect = true;
+        finishOk();
+        return;
+      }
       finishOk();
-      if (isOauthContinue(nextSafe)) return;
     } catch {
       setError(t.network);
     } finally {
-      if (!isOauthContinue(nextSafe)) setLoading(false);
+      if (!holdLoadingForRedirect) setLoading(false);
     }
   }
 

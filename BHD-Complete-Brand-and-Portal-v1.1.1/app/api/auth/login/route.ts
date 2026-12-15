@@ -39,12 +39,17 @@ export async function POST(request: Request) {
   }
 
   try {
-    await assertIpAllowed(getRequestIp(request));
-    const body = (await request.json()) as { identifier?: string; password?: string };
+    const ip = getRequestIp(request);
+    const country = getRequestCountry(request);
+    const userAgent = getRequestUserAgent(request);
+    const [body] = await Promise.all([
+      request.json() as Promise<{ identifier?: string; password?: string }>,
+      assertIpAllowed(ip),
+    ]);
     const user = await loginWithPassword(body.identifier || "", body.password || "", {
-      ip: getRequestIp(request),
-      country: getRequestCountry(request),
-      userAgent: getRequestUserAgent(request),
+      ip,
+      country,
+      userAgent,
     });
     const next = portalSessionFromUser(user, "password");
     const roster = await readSessionRoster(request);

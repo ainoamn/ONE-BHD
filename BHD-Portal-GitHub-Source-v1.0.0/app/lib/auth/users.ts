@@ -321,7 +321,7 @@ export async function loginWithPassword(
     userAgent: meta?.userAgent || null,
   };
   if (!user || !user.passwordHash) {
-    await recordLoginEvent({ ...eventBase, ok: false, reason: "invalid_credentials" });
+    void recordLoginEvent({ ...eventBase, ok: false, reason: "invalid_credentials" });
     throw new Error("INVALID_CREDENTIALS");
   }
 
@@ -330,7 +330,7 @@ export async function loginWithPassword(
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) {
     const result = await applyFailedPassword(user);
-    await recordLoginEvent({
+    void recordLoginEvent({
       ...eventBase,
       ok: false,
       reason: result.hold ? "security_hold" : result.locked ? "temp_lock" : "invalid_credentials",
@@ -355,7 +355,7 @@ export async function loginWithPassword(
 
   const publicUser = toPublicUser(updated);
   void fillMissingNameTranslations(updated.id, updated.name);
-  await recordLoginEvent({ ...eventBase, userId: updated.id, email: updated.email, ok: true, reason: "password" });
+  void recordLoginEvent({ ...eventBase, userId: updated.id, email: updated.email, ok: true, reason: "password" });
   return publicUser;
 }
 
@@ -585,8 +585,10 @@ export async function getAccountProfile(id: string): Promise<{
   const rows = await db.select().from(users).where(eq(users.id, id)).limit(1);
   const user = rows[0];
   if (!user) return null;
-  const contact = await getSelfContact(user.id);
-  const files = await listAccountFileMeta(user.id);
+  const [contact, files] = await Promise.all([
+    getSelfContact(user.id),
+    listAccountFileMeta(user.id),
+  ]);
   return {
     user: {
       ...toPublicUser(user),
