@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ensureIdentitySchema, getSql, isDatabaseConfigured } from "../../../../../db";
+import { ensureIdentitySchema, getSql, isDatabaseConfigured } from "../../../../db";
 import { listLiveApps } from "../../../lib/bhd/catalog-store";
 
 export const runtime = "nodejs";
